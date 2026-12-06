@@ -6,6 +6,8 @@ and a permission gate.
 
 ## Contents
 
+- `pi-workflow/` — Phase 7 Jira-to-PR workflow: Jira snapshot, Precap, Plan, candidate implementation, deterministic npm quality gates, independent verification, and guarded GitHub draft-PR publication with required-CI/review-routing checks; see its README.
+
 - `agents/` — subagent definitions for the `subagent` tool, including the
   axiom sage verifier
 - `prompts/` — slash-command templates, type `/` in pi to use them. The
