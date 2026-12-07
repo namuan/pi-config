@@ -142,19 +142,25 @@ function makePi() {
 }
 
 function pipeline(repository: Awaited<ReturnType<typeof makeRepository>>["repository"], github: FakeGitHub) {
-  return createPipeline({ jira: new FixtureJiraAdapter(jira), pi: makePi(), repository, publisher: github, publication: { ciTimeoutMs: 100, pollIntervalMs: 0, sleep: async () => undefined } });
+  return createPipeline({ jira: new FixtureJiraAdapter(jira), pi: makePi(), repository, publisher: github, publication: { ciTimeoutMs: 2000, pollIntervalMs: 0, sleep: async () => undefined } });
 }
 
-test("Publish creates a create-only branch and ready PR only after exact-head CI and review routing pass", async () => {
+test("Publish waits for required checks to appear and pass on the exact head before marking the PR ready", async () => {
   const directory = await temporaryDirectory();
   const storagePath = path.join(directory, "runs");
   const { repository, baseSha, remotePath } = await makeRepository(directory);
-  const github = new FakeGitHub(remoteUrl, repository.path);
+  const github = new FakeGitHub(remoteUrl, repository.path, {
+    checks: [
+      [],
+      [{ name: "test", workflow: "CI", bucket: "pending", state: "IN_PROGRESS" }],
+      [{ name: "test", workflow: "CI", bucket: "pass", state: "SUCCESS" }],
+    ],
+  });
   const outcome = await runWorkflow(workflowInput(storagePath), pipeline(repository, github));
   assert.equal(outcome.exitCode, 0);
   assert.equal(outcome.stoppedAt, undefined);
-  assert.ok(github.calls.indexOf("requiredChecks") < github.calls.indexOf("markReady"));
-  assert.ok(github.calls.includes("markReady"));
+  assert.deepEqual(github.calls.filter((call) => call === "requiredChecks" || call === "markReady"),
+    ["requiredChecks", "requiredChecks", "requiredChecks", "markReady", "requiredChecks"]);
   assert.ok(!github.calls.includes("markDraft"));
   const publication = JSON.parse(await fs.readFile(path.join(outcome.directory, "publication.json"), "utf8"));
   const publishResult = JSON.parse(await fs.readFile(path.join(outcome.directory, "publish.json"), "utf8"));

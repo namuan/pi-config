@@ -232,7 +232,9 @@ export class GhCliPublisher implements GitHubPublisher {
   }
 
   async requiredChecks(repository: GitHubRepository, number: number): Promise<RequiredCheck[]> {
-    const { stdout } = await this.run(["pr", "checks", String(number), "--repo", repositoryArgument(repository), "--required", "--json", "name,workflow,bucket,state,link"], this.cwd, [0, 1, 8]);
+    const { stdout, stderr, exitCode } = await this.run(["pr", "checks", String(number), "--repo", repositoryArgument(repository), "--required", "--json", "name,workflow,bucket,state,link"], this.cwd, [0, 1, 8]);
+    // gh reports an empty rollup on stderr before its JSON formatter runs.
+    if (exitCode === 1 && !stdout.trim() && /^no (?:required )?checks reported on the '[^\r\n]+' branch$/.test(stderr.trim())) return [];
     return parseArray(stdout, "required CI checks").map((item) => {
       if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("GitHub required-check list contains a malformed entry");
       const check = item as Record<string, unknown>;

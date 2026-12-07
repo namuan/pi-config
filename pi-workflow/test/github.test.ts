@@ -56,3 +56,41 @@ test("GitHub CLI adapter uses explicit repository, draft mode, required checks, 
   assert.ok(calls.some((args) => args[0] === "pr" && args[1] === "ready" && args.includes("--undo")));
   await fs.rm(directory, { recursive: true, force: true });
 });
+
+test("GitHub CLI required-check polling handles only known empty-result diagnostics", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "pi-workflow-gh-checks-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const executable = path.join(directory, "gh-fake.mjs");
+  const publisher = new GhCliPublisher(directory, executable);
+  const branch = "pi-workflow/proj-123-abc12345";
+  const noChecks = `no checks reported on the '${branch}' branch\n`;
+  const noRequiredChecks = `no required checks reported on the '${branch}' branch\n`;
+  async function respond(exitCode: number, stdout: string, stderr: string) {
+    await fs.writeFile(executable, `#!/usr/bin/env node
+process.stdout.write(${JSON.stringify(stdout)});
+process.stderr.write(${JSON.stringify(stderr)});
+process.exitCode = ${exitCode};
+`, { mode: 0o700 });
+  }
+
+  for (const diagnostic of [noChecks, noRequiredChecks]) {
+    await respond(1, "", diagnostic);
+    assert.deepEqual(await publisher.requiredChecks(repository, 17), []);
+  }
+
+  for (const [exitCode, stdout, stderr] of [
+    [1, "", "HTTP 401: Bad credentials\n"],
+    [1, "", noChecks + "another error\n"],
+    [1, "not JSON", noRequiredChecks],
+    [8, "", noChecks],
+  ] as const) {
+    await respond(exitCode, stdout, stderr);
+    await assert.rejects(publisher.requiredChecks(repository, 17), /malformed JSON for required CI checks/);
+  }
+
+  for (const [exitCode, bucket, state] of [[8, "pending", "IN_PROGRESS"], [1, "fail", "FAILURE"]] as const) {
+    const checks = [{ name: "tests", workflow: "CI", bucket, state }];
+    await respond(exitCode, JSON.stringify(checks), "");
+    assert.deepEqual(await publisher.requiredChecks(repository, 17), checks);
+  }
+});
