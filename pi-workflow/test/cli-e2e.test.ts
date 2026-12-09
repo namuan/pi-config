@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { captureCommand, runCommand } from "../src/process.ts";
 
@@ -137,11 +136,9 @@ test("CLI completes the workflow against fake Jira, GitHub, and Pi CLIs", { time
     assert.equal(result.exitCode, 0, `${result.stdout}\n${failure}\n${publicationProgress}\n${result.stderr}`);
     assert.match(result.stdout, /ready for human review/);
     assert.match(result.stdout, /PR #42: https:\/\/github\.com\/workflow-fixture\/exporter\/pull\/42/);
-    const repoId = createHash("sha256").update(`${remoteUrl}\0${path.resolve(repositoryPath)}`).digest("hex").slice(0, 20);
-    const runsRoot = path.join(home, ".pi-workflow", "runs", repoId, jiraKey);
-    const runIds = await fs.readdir(runsRoot);
-    assert.equal(runIds.length, 1);
-    const runDirectory = path.join(runsRoot, runIds[0]);
+    assert.ok(reportDirectory, `Workflow report directory was not printed:\n${result.stdout}`);
+    const runDirectory = reportDirectory;
+    await fs.access(runDirectory);
     const outcome = JSON.parse(await fs.readFile(path.join(runDirectory, "outcome.json"), "utf8"));
     const manifest = JSON.parse(await fs.readFile(path.join(runDirectory, "manifest.json"), "utf8"));
     const publication = JSON.parse(await fs.readFile(path.join(runDirectory, "publication.json"), "utf8"));

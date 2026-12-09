@@ -1,5 +1,8 @@
-# Secrets — never publish
+# Secrets and machine-specific configuration — never publish
 auth.json
+settings.json
+models.json
+mcp.json
 
 # Runtime state (regenerable / machine-specific)
 sessions/
